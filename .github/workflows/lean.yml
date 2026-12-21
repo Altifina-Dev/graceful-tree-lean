@@ -1,0 +1,38 @@
+name: Check the Lean proof
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      LEAN_NUM_THREADS: "2"
+      MATHLIB_NO_CACHE_ON_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install Lean
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1
+        with:
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+      - name: Fetch the mathlib dependencies of the proof
+        run: |
+          lake env lean --version
+          awk '/^import Mathlib[.]/ {print $2}' Cut.lean Cut/*.lean G57/*.lean | sort -u > "$RUNNER_TEMP/imports"
+          test -s "$RUNNER_TEMP/imports"
+          xargs lake exe cache get < "$RUNNER_TEMP/imports"
+      - name: Build every module imported by Cut
+        run: |
+          lake build Cut
+          git diff --exit-code -- lake-manifest.json lean-toolchain
